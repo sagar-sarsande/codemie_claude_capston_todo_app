@@ -37,3 +37,5 @@ Work moves through 8 stages. Each ends with the human reviewing the output.
 ## Facts
 
 Never guess. Anything not evidenced by a file in the repository is written as `Not Found`.
+Exception: the generated profile page may also use local git information and its
+generation date.

@@ -18,9 +18,6 @@ Acceptance criteria:
 
 ## US-2: Automated Documentation Sync
 
-Source: `EliteA Project 51.docx`, adapted from EliteA/Confluence to Claude Code and
-local Markdown.
-
 **As** a developer
 **I want** a technical profile of my application generated from its repository
 **so that** the documentation matches the code.
