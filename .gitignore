@@ -1,0 +1,8 @@
+.codemie/
+.claude/settings.local.json
+.env
+__pycache__/
+.pytest_cache/
+.coverage
+.venv/
+*.db
