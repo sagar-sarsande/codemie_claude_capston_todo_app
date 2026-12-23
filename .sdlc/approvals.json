@@ -4,5 +4,11 @@
     "files": {
       "requirements.md": "456914a6919fa49439b67041fd51e2789fdd58d8b8665b7cfa292d667f360af1"
     }
+  },
+  "architecture": {
+    "approved_at": "2026-12-24T00:13:02+05:30",
+    "files": {
+      "architecture.md": "bbede93a7ae5d8e169fd4c25162ee8bae304d09f1c9b1a106a5e8e0a51ed16af"
+    }
   }
 }
