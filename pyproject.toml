@@ -1,0 +1,7 @@
+[tool.pytest.ini_options]
+testpaths = ["tests/api"]
+addopts = "--cov=app --cov-report=term-missing"
+
+[tool.coverage.report]
+fail_under = 85
+precision = 2
