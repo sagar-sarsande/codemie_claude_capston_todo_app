@@ -3,6 +3,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
+from itertools import permutations
 from typing import Any
 
 import pytest
@@ -14,6 +15,7 @@ from helpers import create
 
 NOON = datetime(2026, 6, 15, 12, 0, 0, tzinfo=UTC)
 MISSING_IDS = [999, 0, -1, 2**63]
+STATUSES = ["todo", "in_progress", "done"]
 ClientFactory = Callable[..., TestClient]
 
 
@@ -82,6 +84,28 @@ def test_patch_can_reopen_a_done_task(client: TestClient, status: str) -> None:
 
     assert response.status_code == 200
     assert response.json()["status"] == status
+
+
+@pytest.mark.parametrize(("before", "after"), list(permutations(STATUSES, 2)))
+def test_patch_allows_every_change_of_status(
+    client: TestClient, before: str, after: str
+) -> None:
+    task = create(client, status=before)
+
+    response = client.patch(f"/tasks/{task['id']}", json={"status": after})
+
+    assert response.status_code == 200
+    assert fetch(client, task["id"])["status"] == after
+
+
+def test_patch_may_rename_a_task_to_a_title_in_use(client: TestClient) -> None:
+    create(client, title="Same")
+    task = create(client, title="Other")
+
+    response = client.patch(f"/tasks/{task['id']}", json={"title": "Same"})
+
+    assert response.status_code == 200
+    assert [found["title"] for found in client.get("/tasks").json()] == ["Same", "Same"]
 
 
 def test_patch_leaves_other_tasks_alone(client: TestClient) -> None:
