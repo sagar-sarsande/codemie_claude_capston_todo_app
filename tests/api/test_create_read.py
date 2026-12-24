@@ -5,14 +5,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import store as store_module
+from helpers import create
 
 NOON = datetime(2026, 6, 15, 12, 0, 0, tzinfo=UTC)
-
-
-def create(client: TestClient, **fields: Any) -> dict[str, Any]:
-    response = client.post("/tasks", json={"title": "Send report", **fields})
-    assert response.status_code == 201
-    return response.json()
 
 
 def set_creation_times(monkeypatch: pytest.MonkeyPatch, *times: datetime) -> None:

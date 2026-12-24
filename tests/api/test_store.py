@@ -1,5 +1,6 @@
 import sqlite3
-from collections.abc import Iterator
+import threading
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -310,3 +311,52 @@ def test_store_cannot_be_opened_in_a_missing_folder(tmp_path: Path) -> None:
         TaskStore(tmp_path / "missing" / "tasks.db")
 
     assert not (tmp_path / "missing").exists()
+
+
+def test_a_write_waits_for_an_earlier_write_past_the_busy_timeout(
+    store: TaskStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task = add(store)
+    monkeypatch.setattr(store_module, "_BUSY_TIMEOUT_SECONDS", 0)
+    holding = threading.Event()
+    release = threading.Event()
+
+    def hold_the_update_open() -> datetime:
+        holding.set()
+        release.wait(timeout=5)
+        return NOON
+
+    monkeypatch.setattr(store_module, "now", hold_the_update_open)
+    earlier = threading.Thread(target=store.update, args=(task["id"], {"status": "done"}))
+    earlier.start()
+    assert holding.wait(timeout=5)
+    monkeypatch.setattr(store_module, "now", lambda: NOON)
+    threading.Timer(0.2, release.set).start()
+
+    later = add(store, title="later")
+    earlier.join(timeout=5)
+
+    assert [found["status"] for found in store.list_all() if found["id"] == task["id"]] == ["done"]
+    assert store.get(later["id"]) == later
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        lambda store: add(store),
+        lambda store: store.list_all(),
+        lambda store: store.get(1),
+        lambda store: store.update(1, {"status": "done"}),
+        lambda store: store.delete(1),
+    ],
+    ids=["create", "list", "get", "update", "delete"],
+)
+def test_a_database_lost_while_running_is_an_error_and_is_not_replaced(
+    store: TaskStore, db_path: Path, operation: Callable[[TaskStore], object]
+) -> None:
+    add(store)
+    db_path.unlink()
+
+    with pytest.raises(sqlite3.OperationalError, match="is missing"):
+        operation(store)
+    assert not db_path.exists()

@@ -2,7 +2,13 @@ import re
 import tomllib
 from pathlib import Path
 
-from structure_checks import REPOSITORY_ROOT, parse_field, read_template_fields, split_sections
+from structure_checks import (
+    REPOSITORY_ROOT,
+    parse_field,
+    read_template_fields,
+    split_sections,
+    values_of,
+)
 
 FACTS_PATH = REPOSITORY_ROOT / "app-facts.toml"
 
@@ -17,18 +23,50 @@ _FACT_KEYS = {
 }
 _FIXED_NOT_FOUND = ("Cloud Provider", "Infrastructure", "Deployment Pipeline")
 _FILE_SOURCE = re.compile(r"`(?P<path>[^`]+):(?P<line>[1-9][0-9]*)`")
-_GIT_SOURCE = re.compile(r"`git (?:branch --list main|remote get-url [^\s`<>]+)`")
+_DATE_FIELD = "Last Updated"
 _DATE_SOURCE = "generation date"
+# Field -> (the only source it can have, how that source is written).
+_GIT_SOURCES = {
+    "Main Branch": (re.compile(r"`git branch --list main`"), "`git branch --list main`"),
+    "GitHub Repository": (
+        re.compile(r"`git remote get-url [^\s`<>]+`"),
+        "`git remote get-url <name>`",
+    ),
+}
+# What the doc-sync skill tells the scan to skip.
+_SKIPPED_TOP_FOLDERS = {
+    ".claude",
+    ".sdlc",
+    ".codemie",
+    ".git",
+    ".venv",
+    ".pytest_cache",
+    "templates",
+    "docs",
+}
+_SKIPPED_FILES = {
+    ".env",
+    ".coverage",
+    "claude.md",
+    "requirements.md",
+    "architecture.md",
+    "design-review.md",
+    "impl-plan.md",
+    "code-review.md",
+    "test-report.md",
+    "pr_description.md",
+    "changelog.md",
+}
+_SKIPPED_SUFFIXES = (".db", ".db-journal")
 
 
 def _field_values(page_text: str, template_text: str) -> dict[str, str]:
     sections = split_sections(page_text)
-    values = {}
-    for field in read_template_fields(template_text):
-        for parsed in map(parse_field, sections.get(field.section, [])):
-            if parsed and parsed[0] == field.label:
-                values[field.label] = parsed[1].removesuffix(field.text_after_value).strip()
-    return values
+    return {
+        field.label: value.removesuffix(field.text_after_value).strip()
+        for field in read_template_fields(template_text)
+        for value in values_of(field, sections)
+    }
 
 
 def _evidence_rows(page_text: str) -> tuple[list[tuple[str, str]], list[str]]:
@@ -51,26 +89,48 @@ def _evidence_rows(page_text: str) -> tuple[list[tuple[str, str]], list[str]]:
     return table[2:], problems
 
 
-def _check_file_source(path_text: str, line: int, repository_root: Path) -> str | None:
+def _is_skipped(path: Path) -> bool:
+    # Lower case, because Windows opens a file under any spelling of its name.
+    parts = [part.lower() for part in path.parts]
+    return (
+        parts[0] in _SKIPPED_TOP_FOLDERS
+        or parts[:2] == ["tests", "doc_sync"]
+        or "__pycache__" in parts
+        or parts[-1] in _SKIPPED_FILES
+        or parts[-1].endswith(_SKIPPED_SUFFIXES)
+    )
+
+
+def _check_file_source(label: str, path_text: str, line: int, repository_root: Path) -> str | None:
     path = Path(path_text)
-    if "\\" in path_text or path.anchor or ".." in path.parts:
+    if "\\" in path_text or not path.parts or path.anchor or ".." in path.parts:
         return f"'{path_text}' is not a path from the repository root written with '/'"
+    if _is_skipped(path):
+        return f"'{path_text}' is outside what Doc Sync scans"
     cited = repository_root / path
     if not cited.is_file():
         return f"cited file '{path_text}' does not exist"
-    line_count = len(cited.read_text(encoding="utf-8", errors="replace").splitlines())
-    if line > line_count:
-        return f"cited line {path_text}:{line} does not exist, the file has {line_count} lines"
+    lines = cited.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    if line > len(lines):
+        return f"cited line {path_text}:{line} does not exist, the file has {len(lines)} lines"
+    key = _FACT_KEYS.get(label)
+    if key:
+        defines_key = re.compile(rf"\s*[\"']?{key}[\"']?\s*=")
+        if path.as_posix() != FACTS_PATH.name or not defines_key.match(lines[line - 1]):
+            return f"must cite the line of {FACTS_PATH.name} that defines '{key}'"
     return None
 
 
-def _check_source(source: str, repository_root: Path) -> str | None:
-    if source == _DATE_SOURCE or _GIT_SOURCE.fullmatch(source):
-        return None
+def _check_source(label: str, source: str, repository_root: Path) -> str | None:
+    if label == _DATE_FIELD:
+        return None if source == _DATE_SOURCE else f"'{source}' is not '{_DATE_SOURCE}'"
+    if label in _GIT_SOURCES:
+        pattern, written = _GIT_SOURCES[label]
+        return None if pattern.fullmatch(source) else f"'{source}' is not {written}"
     cited = _FILE_SOURCE.fullmatch(source)
     if cited:
-        return _check_file_source(cited["path"], int(cited["line"]), repository_root)
-    return f"'{source}' is not a file:line, a git command or '{_DATE_SOURCE}'"
+        return _check_file_source(label, cited["path"], int(cited["line"]), repository_root)
+    return f"'{source}' is not a file:line"
 
 
 def check_evidence(page_text: str, template_text: str, repository_root: Path) -> list[str]:
@@ -89,7 +149,7 @@ def check_evidence(page_text: str, template_text: str, repository_root: Path) ->
         elif values[label] == _NOT_FOUND:
             problems.append(f"Field '{label}' is Not Found but has an Evidence row")
         for source in sources.split(";"):
-            problem = _check_source(source.strip(), repository_root)
+            problem = _check_source(label, source.strip(), repository_root)
             if problem:
                 problems.append(f"Evidence for '{label}': {problem}")
     return problems
@@ -103,7 +163,8 @@ def check_facts(page_text: str, template_text: str, facts_path: Path) -> list[st
     facts: dict[str, object] = {}
     if facts_path.exists():
         try:
-            facts = tomllib.loads(facts_path.read_text(encoding="utf-8"))
+            # utf-8-sig: Windows PowerShell saves a byte-order mark, which tomllib rejects.
+            facts = tomllib.loads(facts_path.read_text(encoding="utf-8-sig"))
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
             return [f"{facts_path.name} is not valid TOML: {error}"]
     problems = [

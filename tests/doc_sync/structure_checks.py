@@ -59,6 +59,17 @@ def read_template_fields(template_text: str) -> list[TemplateField]:
     return fields
 
 
+def values_of(field: TemplateField, sections: dict[str, list[str]]) -> list[str]:
+    parsed = map(parse_field, sections.get(field.section, []))
+    return [found[1] for found in parsed if found and found[0] == field.label]
+
+
+def read_real_page() -> str:
+    pages = sorted(GENERATED_DIR.glob("*.md"))
+    assert len(pages) == 1, f"Expected exactly one page in {GENERATED_DIR}, found {len(pages)}"
+    return pages[0].read_text(encoding="utf-8-sig")
+
+
 def check_file_name(page: Path, app_name: str) -> list[str]:
     expected = f"{page_title(app_name)}.md"
     if page.name != expected:
@@ -82,8 +93,7 @@ def check_fields(page_text: str, template_text: str) -> list[str]:
         if section not in page_sections
     ]
     for field in read_template_fields(template_text):
-        parsed = [parse_field(line) for line in page_sections.get(field.section, [])]
-        values = [found[1] for found in parsed if found and found[0] == field.label]
+        values = values_of(field, page_sections)
         where = f"Field '{field.label}' in section '{field.section}'"
         if not values:
             problems.append(f"{where} is missing or not in the template's layout")
@@ -91,6 +101,8 @@ def check_fields(page_text: str, template_text: str) -> list[str]:
             problems.append(f"{where} appears {len(values)} times")
         elif not values[0].removesuffix(field.text_after_value).strip():
             problems.append(f"{where} has no value")
+        elif not values[0].endswith(field.text_after_value):
+            problems.append(f"{where} has lost the template's text '{field.text_after_value}'")
     return problems
 
 

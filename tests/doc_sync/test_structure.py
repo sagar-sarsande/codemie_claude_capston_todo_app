@@ -175,6 +175,15 @@ def test_each_field_without_a_value_fails(
         ]
 
 
+def test_lost_fixed_text_fails(problems_in: Problems, sample_page: str) -> None:
+    page = sample_page.replace(" (via Claude Doc Sync)", "")
+
+    assert problems_in(page) == [
+        "Field 'Last Updated' in section '## 7. Deployment Status' "
+        "has lost the template's text '(via Claude Doc Sync)'"
+    ]
+
+
 def test_field_given_twice_fails(problems_in: Problems, sample_page: str) -> None:
     page = change_field_line(sample_page, "Cloud Provider", lambda line: f"{line}\n{line}")
 

@@ -14,6 +14,7 @@ _ENVIRONMENT_MAPPINGS = {"environ", "environb"}
 _ENVIRONMENT_GETTERS = {"getenv", "getenvb"}
 _MAPPING_READS = {"get", "pop", "setdefault", "__getitem__"}
 
+_SECRET_NAME = r"(?:password|passwd|secret|token|api[_-]?key|account[_-]?key)"
 _SECRET_FORMATS = {
     "a private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY"),
     "an AWS access key id": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
@@ -23,7 +24,14 @@ _SECRET_FORMATS = {
     "a Google API key": re.compile(r"\bAIza[0-9A-Za-z_-]{35}"),
     "a JSON web token": re.compile(r"\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}"),
     "a password, secret or token assignment": re.compile(
-        r"(?i)(?:password|passwd|secret|token|api[_-]?key)[`*\"']*\s*=\s*[`*\"']*[^\s`*\"';|]{6,}"
+        rf"(?i){_SECRET_NAME}[\w-]*[`*\"']*\s*=\s*[`*\"']*[^\s`*\"';|]{{6,}}"
+    ),
+    # No '*' before the colon, so that a bold field label is not read as a secret.
+    "a password, secret or token after a colon": re.compile(
+        rf"(?i){_SECRET_NAME}(?:[_-][A-Za-z0-9]+)*[`\"']?\s*:\s*[`\"']*[^\s`*\"';|]{{6,}}"
+    ),
+    "an authorization header": re.compile(
+        r"(?i)authorization[`*\"']*\s*:\s*[`*\"']*(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"
     ),
 }
 _URL_WITH_USER = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#`\"'<>|]*@")

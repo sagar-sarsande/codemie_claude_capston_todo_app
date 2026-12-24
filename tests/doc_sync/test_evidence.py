@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from evidence_checks import FACTS_PATH, check_evidence, check_facts, check_fixed_fields
-from structure_checks import GENERATED_DIR, REPOSITORY_ROOT, TEMPLATE_PATH, check_structure
+from structure_checks import REPOSITORY_ROOT, TEMPLATE_PATH, check_structure, read_real_page
 
 FactsWriter = Callable[[str], Path]
 FACT_FIELDS = {
@@ -77,52 +77,114 @@ def test_missing_evidence_row_fails(
 
 
 @pytest.mark.parametrize(
-    "sources",
+    ("label", "sources"),
     [
-        "`git branch --list main`",
-        "`git remote get-url origin`",
-        "`git remote get-url up-stream`",
-        "generation date",
-        "`app/main.py:1`; `git branch --list main`; generation date",
+        ("Main Branch", "`git branch --list main`"),
+        ("Last Updated", "generation date"),
+        ("Frameworks", "`app/main.py:1`; `requirements.txt:1`"),
     ],
 )
-def test_git_command_and_generation_date_sources_pass(
-    sample_page: str, evidence_problems: Callable[[str], list[str]], sources: str
+def test_source_that_fits_the_field_passes(
+    sample_page: str,
+    evidence_problems: Callable[[str], list[str]],
+    label: str,
+    sources: str,
 ) -> None:
-    assert evidence_problems(with_sources(sample_page, "Main Branch", sources)) == []
+    assert evidence_problems(with_sources(sample_page, label, sources)) == []
+
+
+def with_repository_url(page_text: str, source: str) -> str:
+    page = set_value(page_text, "GitHub Repository", "https://github.com/owner/repo.git")
+    return f"{page}| GitHub Repository | {source} |\n"
+
+
+@pytest.mark.parametrize("remote", ["origin", "up-stream"])
+def test_repository_url_can_cite_any_remote(
+    sample_page: str, evidence_problems: Callable[[str], list[str]], remote: str
+) -> None:
+    page = with_repository_url(sample_page, f"`git remote get-url {remote}`")
+
+    assert evidence_problems(page) == []
+
+
+@pytest.mark.parametrize("source", ["`git remote get-url <name>`", "`app/main.py:1`"])
+def test_repository_url_needs_a_real_remote_command(
+    sample_page: str, evidence_problems: Callable[[str], list[str]], source: str
+) -> None:
+    problems = evidence_problems(with_repository_url(sample_page, source))
+
+    assert len(problems) == 1
+    assert "is not `git remote get-url <name>`" in problems[0]
 
 
 @pytest.mark.parametrize(
-    ("sources", "problem"),
+    ("label", "sources", "problem"),
     [
-        ("`app/missing.py:1`", "cited file 'app/missing.py' does not exist"),
-        ("`app:1`", "cited file 'app' does not exist"),
-        ("`app/main.py:100000`", "cited line app/main.py:100000 does not exist"),
-        ("`app/main.py:1`; `app/missing.py:1`", "cited file 'app/missing.py' does not exist"),
-        ("`app\\main.py:1`", "is not a path from the repository root"),
-        ("`../README.md:1`", "is not a path from the repository root"),
-        ("`/etc/hosts:1`", "is not a path from the repository root"),
-        ("`app/main.py`", "is not a file:line, a git command or 'generation date'"),
-        ("app/main.py:1", "is not a file:line"),
-        ("`app/main.py:0`", "is not a file:line"),
-        ("`app/main.py:1-3`", "is not a file:line"),
-        ("`git log`", "is not a file:line"),
-        ("`git remote get-url <name>`", "is not a file:line"),
-        ("a guess", "is not a file:line"),
-        ("", "is not a file:line"),
+        ("Frameworks", "`app/missing.py:1`", "cited file 'app/missing.py' does not exist"),
+        ("Frameworks", "`app:1`", "cited file 'app' does not exist"),
+        ("Frameworks", "`app/main.py:100000`", "cited line app/main.py:100000 does not exist"),
+        (
+            "Frameworks",
+            "`app/main.py:1`; `app/missing.py:1`",
+            "cited file 'app/missing.py' does not exist",
+        ),
+        ("Frameworks", "`app\\main.py:1`", "is not a path from the repository root"),
+        ("Frameworks", "`../README.md:1`", "is not a path from the repository root"),
+        ("Frameworks", "`/etc/hosts:1`", "is not a path from the repository root"),
+        ("Frameworks", "`app/main.py`", "is not a file:line"),
+        ("Frameworks", "app/main.py:1", "is not a file:line"),
+        ("Frameworks", "`app/main.py:0`", "is not a file:line"),
+        ("Frameworks", "`app/main.py:1-3`", "is not a file:line"),
+        ("Frameworks", "a guess", "is not a file:line"),
+        ("Frameworks", "", "is not a file:line"),
+        ("Frameworks", "generation date", "is not a file:line"),
+        ("Frameworks", "`git branch --list main`", "is not a file:line"),
+        ("Frameworks", "`CLAUDE.md:1`", "is outside what Doc Sync scans"),
+        ("Frameworks", "`claude.md:1`", "is outside what Doc Sync scans"),
+        ("Frameworks", "`docs/user-stories.md:1`", "is outside what Doc Sync scans"),
+        ("Frameworks", "`tests/doc_sync/conftest.py:1`", "is outside what Doc Sync scans"),
+        ("Frameworks", "`todo.db:1`", "is outside what Doc Sync scans"),
+        ("Frameworks", "`.coverage:1`", "is outside what Doc Sync scans"),
+        ("Main Branch", "`app/main.py:1`", "is not `git branch --list main`"),
+        ("Main Branch", "generation date", "is not `git branch --list main`"),
+        ("Main Branch", "`git log`", "is not `git branch --list main`"),
+        ("Main Branch", "`git remote get-url origin`", "is not `git branch --list main`"),
+        ("Last Updated", "`app/main.py:1`", "is not 'generation date'"),
     ],
 )
 def test_bad_source_fails(
     sample_page: str,
     evidence_problems: Callable[[str], list[str]],
+    label: str,
     sources: str,
     problem: str,
 ) -> None:
-    problems = evidence_problems(with_sources(sample_page, "Main Branch", sources))
+    problems = evidence_problems(with_sources(sample_page, label, sources))
 
     assert len(problems) == 1
-    assert problems[0].startswith("Evidence for 'Main Branch': ")
+    assert problems[0].startswith(f"Evidence for '{label}': ")
     assert problem in problems[0]
+
+
+def facts_line(key: str) -> int:
+    lines = FACTS_PATH.read_text(encoding="utf-8-sig").splitlines()
+    return next(number for number, line in enumerate(lines, 1) if line.startswith(key))
+
+
+@pytest.mark.parametrize(("label", "key"), FACT_FIELDS.items())
+def test_fact_field_can_cite_only_the_line_that_defines_it(
+    sample_page: str, evidence_problems: Callable[[str], list[str]], label: str, key: str
+) -> None:
+    page = set_value(sample_page, label, "Team Blue")
+    other_key = next(other for other in FACT_FIELDS.values() if other != key)
+
+    assert evidence_problems(f"{page}| {label} | `app-facts.toml:{facts_line(key)}` |\n") == []
+    for source in [f"`app-facts.toml:{facts_line(other_key)}`", "`app/main.py:1`"]:
+        problems = evidence_problems(f"{page}| {label} | {source} |\n")
+
+        assert problems == [
+            f"Evidence for '{label}': must cite the line of app-facts.toml that defines '{key}'"
+        ]
 
 
 def test_last_line_of_a_file_can_be_cited_but_not_the_one_after(
@@ -130,8 +192,8 @@ def test_last_line_of_a_file_can_be_cited_but_not_the_one_after(
 ) -> None:
     last = len((REPOSITORY_ROOT / "pyproject.toml").read_text(encoding="utf-8").splitlines())
 
-    at_the_end = with_sources(sample_page, "Main Branch", f"`pyproject.toml:{last}`")
-    past_the_end = with_sources(sample_page, "Main Branch", f"`pyproject.toml:{last + 1}`")
+    at_the_end = with_sources(sample_page, "Frameworks", f"`pyproject.toml:{last}`")
+    past_the_end = with_sources(sample_page, "Frameworks", f"`pyproject.toml:{last + 1}`")
 
     assert evidence_problems(at_the_end) == []
     assert len(evidence_problems(past_the_end)) == 1
@@ -140,9 +202,9 @@ def test_last_line_of_a_file_can_be_cited_but_not_the_one_after(
 @pytest.mark.parametrize(
     ("row", "problem"),
     [
-        ("| Cloud Provider | generation date |", "is Not Found but has an Evidence row"),
-        ("| Owner | generation date |", "Evidence row 'Owner' names no field on the page"),
-        ("| Main Branch | generation date |", "Field 'Main Branch' has 2 Evidence rows"),
+        ("| Cloud Provider | `app/main.py:1` |", "is Not Found but has an Evidence row"),
+        ("| Owner | `app/main.py:1` |", "Evidence row 'Owner' names no field on the page"),
+        ("| Main Branch | `git branch --list main` |", "Field 'Main Branch' has 2 Evidence rows"),
         ("| Main Branch | a | b |", "Not a two-column Evidence row"),
         ("Some text after the table.", "Not a two-column Evidence row"),
     ],
@@ -231,6 +293,15 @@ def test_blank_or_missing_fact_must_show_not_found(
     assert "'Maintainers' shows 'Someone'" in problems[0]
 
 
+def test_facts_file_with_a_byte_order_mark_is_read(
+    sample_page: str, template_text: str, write_facts: FactsWriter
+) -> None:
+    facts = write_facts('\ufeffmaintainers = "Team Blue"\n')
+    page = set_value(sample_page, "Maintainers", "Team Blue")
+
+    assert check_facts(page, template_text, facts) == []
+
+
 @pytest.mark.parametrize(
     ("toml_value", "shown"),
     [
@@ -307,18 +378,12 @@ def test_sample_page_with_filled_facts_passes_every_check(
 ) -> None:
     facts = write_facts('maintainers = "Ann | Bob"\n')
     page = set_value(sample_page, "Maintainers", r"Ann \| Bob")
-    page += "| Maintainers | `app-facts.toml:1` |\n"
+    page += f"| Maintainers | `app-facts.toml:{facts_line('maintainers')}` |\n"
     write_page(page)
 
     assert check_structure(generated_dir, template_text, app_name) == []
     assert check_facts(page, template_text, facts) == []
     assert evidence_problems(page) == []
-
-
-def read_real_page() -> str:
-    pages = sorted(GENERATED_DIR.glob("*.md"))
-    assert len(pages) == 1, f"Expected exactly one page in {GENERATED_DIR}, found {len(pages)}"
-    return pages[0].read_text(encoding="utf-8-sig")
 
 
 def test_real_page_cites_existing_evidence() -> None:

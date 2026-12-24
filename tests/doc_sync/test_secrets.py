@@ -12,7 +12,7 @@ from secret_checks import (
     check_secrets,
     check_url_credentials,
 )
-from structure_checks import GENERATED_DIR
+from structure_checks import read_real_page
 
 AppWriter = Callable[..., Path]
 
@@ -27,6 +27,22 @@ FAKE_SECRETS = {
     "a JSON web token": ".".join(["eyJ" + "a1B2c3d4", "eyJ" + "e5F6g7h8", "i9J0k1L2m3"]),
     "a password, secret or token assignment": "password" + " = " + "hunter2hunter2",
 }
+# Further forms of the assignment, colon and header formats.
+ASSIGNMENT = "a password, secret or token assignment"
+AFTER_A_COLON = "a password, secret or token after a colon"
+HEADER = "an authorization header"
+FAKE_VALUE = "a1B2c3" * 3
+MORE_FAKE_SECRETS = [
+    (ASSIGNMENT, "SECRET_KEY" + "=" + FAKE_VALUE),
+    (ASSIGNMENT, "AWS_SECRET_ACCESS_KEY" + "=" + FAKE_VALUE),
+    (ASSIGNMENT, "CLIENT_SECRET_VALUE" + " = " + FAKE_VALUE),
+    (ASSIGNMENT, "AccountKey" + "=" + FAKE_VALUE),
+    (AFTER_A_COLON, "password" + ": " + FAKE_VALUE),
+    (AFTER_A_COLON, "client_secret" + ": " + FAKE_VALUE),
+    (AFTER_A_COLON, '"api_key"' + ': "' + FAKE_VALUE + '"'),
+    (HEADER, "Authorization" + ": Bearer " + FAKE_VALUE),
+    (HEADER, "`Authorization" + ": Basic " + FAKE_VALUE + "`"),
+]
 CREDENTIAL_URLS = [
     "https://" + "user:password" + "@github.com/owner/repo.git",
     "https://" + "0123456789abcdef" + "@github.com/owner/repo.git",
@@ -114,10 +130,20 @@ def test_fake_secret_fails_without_being_repeated_in_the_message(
     assert problems == [f"Line {line_number_of_addition(sample_page)} looks like {kind}"]
 
 
+@pytest.mark.parametrize(("kind", "secret"), MORE_FAKE_SECRETS)
+def test_further_secret_forms_fail(sample_page: str, kind: str, secret: str) -> None:
+    problems = check_secrets(with_line(sample_page, secret))
+
+    assert problems == [f"Line {line_number_of_addition(sample_page)} looks like {kind}"]
+
+
 @pytest.mark.parametrize(
     "line",
     [
         "- **Security Scanning:** secret scanning; token checks",
+        "- **Security Scanning:** passwords: hashed by the gateway",
+        "- **Endpoints:** POST /token; GET /tasks",
+        "Send Authorization: Bearer token with each request.",
         "- **Maintainers:** someone@example.com; other@example.com",
         "- **JIRA Board:** https://jira.example.com/board?rapidView=12",
         "- **GitHub Repository:** https://github.com/owner/repo.git",
@@ -232,7 +258,4 @@ def test_missing_application_folder_fails(tmp_path: Path) -> None:
 
 
 def test_real_page_has_no_environment_values_or_secrets() -> None:
-    pages = sorted(GENERATED_DIR.glob("*.md"))
-    assert len(pages) == 1, f"Expected exactly one page in {GENERATED_DIR}, found {len(pages)}"
-
-    assert all_problems(pages[0].read_text(encoding="utf-8-sig"), dict(os.environ)) == []
+    assert all_problems(read_real_page(), dict(os.environ)) == []

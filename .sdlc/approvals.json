@@ -10,5 +10,26 @@
     "files": {
       "architecture.md": "bbede93a7ae5d8e169fd4c25162ee8bae304d09f1c9b1a106a5e8e0a51ed16af"
     }
+  },
+  "design-review": {
+    "approved_at": "2026-12-24T00:55:01+05:30",
+    "files": {
+      "design-review.md": "851a13573e217e3ec4f668ebfb1f9d9755d67c05847f1450e328fd5f3fb522d7",
+      "architecture.md": "1029c855d1d3374b6174c35fc96a3b45c17960db61fcca4344c45ef09b8b4250"
+    }
+  },
+  "impl-plan": {
+    "approved_at": "2026-12-24T11:52:54+05:30",
+    "files": {
+      "impl-plan.md": "381e37a7eaaf03ff2478b83a3c8737ee5adc53ac84db30cedcb63aedd9ec27ab"
+    }
+  },
+  "implementation": {
+    "approved_at": "2026-12-24T14:52:29+05:30",
+    "files": {}
+  },
+  "review": {
+    "approved_at": "2026-12-24T16:30:18+05:30",
+    "files": {}
   }
 }

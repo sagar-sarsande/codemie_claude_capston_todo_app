@@ -21,8 +21,9 @@ and it never does a main session only step.
 2. **Read the template.** Collect every `{{Placeholder}}`.
 3. **Get the git information and the date (main session only).** See "Git information and date".
 4. **Check the facts file (main session only).** If `app-facts.toml` exists in the repository
-   root, parse it with `tomllib`:
-   `python -c "import tomllib; print(tomllib.load(open('app-facts.toml', 'rb')))"`
+   root, parse it with `tomllib`. `utf-8-sig` accepts the byte-order mark that Windows
+   PowerShell writes:
+   `python -c "import tomllib; print(tomllib.loads(open('app-facts.toml', encoding='utf-8-sig').read()))"`
    Stop the run with an error naming `app-facts.toml`, and write no page, if the file is not valid
    TOML or any value in it is not text. A missing file is not an error.
 5. **Scan the repository** with the `repo-scanner` agent. It returns, for each placeholder, a
@@ -60,6 +61,9 @@ Scan the application only.
   `CHANGELOG.md`.
 - Skip `.git/`, `.venv/`, `.pytest_cache/` and `__pycache__/`. Their contents are not repository
   files.
+- Skip the task database, which holds the user's own text, and coverage data: `*.db`,
+  `*.db-journal` and `.coverage`. If `TODO_DB_PATH` names another file inside the repository,
+  skip that file too (the main session tells the scan its path, and keeps it off the page).
 - Do not skip `README.md` or `app-facts.toml`.
 
 ## Where values come from
@@ -136,3 +140,12 @@ The line numbers and fields above only illustrate the layout.
   - a git command in backticks: `git branch --list main` or `git remote get-url <name>`, with the
     real remote name.
   - the words `generation date`, without backticks.
+- Each field accepts only its own kind of source, and the page checks enforce it:
+
+  | Field | Accepted source |
+  |-------|-----------------|
+  | Main Branch | `git branch --list main` |
+  | GitHub Repository | `git remote get-url <name>` |
+  | Last Updated | generation date |
+  | The five facts file fields | the `app-facts.toml:line` that defines the field's key |
+  | Every other field | `file:line` in a file inside the scan scope |

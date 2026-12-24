@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -54,8 +55,10 @@ def _fetch(connection: sqlite3.Connection, task_id: int) -> dict[str, Any] | Non
 
 class TaskStore:
     def __init__(self, path: str | Path) -> None:
-        self._path = path
-        with self._transaction() as connection:
+        self._path = Path(path)
+        # Writers queue here: SQLite's own busy wait starves some of them under load.
+        self._write_lock = threading.Lock()
+        with self._transaction(may_create=True) as connection:
             connection.execute(_CREATE_TABLE)
 
     def create(
@@ -67,7 +70,7 @@ class TaskStore:
         priority: str,
         due_date: str | None,
     ) -> dict[str, Any]:
-        with self._transaction() as connection:
+        with self._write_transaction() as connection:
             created_at = _timestamp()
             task = {
                 "title": title,
@@ -94,7 +97,7 @@ class TaskStore:
     def update(self, task_id: int, changes: Mapping[str, str | None]) -> dict[str, Any] | None:
         if not _can_be_an_id(task_id):
             return None
-        with self._transaction(lock_for_write=True) as connection:
+        with self._write_transaction(lock_before_reading=True) as connection:
             current = _fetch(connection, task_id)
             if current is None:
                 return None
@@ -108,17 +111,33 @@ class TaskStore:
     def delete(self, task_id: int) -> bool:
         if not _can_be_an_id(task_id):
             return False
-        with self._transaction() as connection:
+        with self._write_transaction() as connection:
             return connection.execute(_DELETE, (task_id,)).rowcount == 1
 
     @contextmanager
-    def _transaction(self, *, lock_for_write: bool = False) -> Iterator[sqlite3.Connection]:
+    def _write_transaction(
+        self, *, lock_before_reading: bool = False
+    ) -> Iterator[sqlite3.Connection]:
+        with self._write_lock:
+            with self._transaction(lock_before_reading=lock_before_reading) as connection:
+                yield connection
+
+    @contextmanager
+    def _transaction(
+        self, *, lock_before_reading: bool = False, may_create: bool = False
+    ) -> Iterator[sqlite3.Connection]:
+        # connect() would silently put an empty file without the table in place of a lost one.
+        if not may_create and not self._path.is_file():
+            raise sqlite3.OperationalError(
+                f"The database file '{self._path}' is missing. Restore it, "
+                "or restart the service to create a new one."
+            )
         connection = sqlite3.connect(
             self._path, timeout=_BUSY_TIMEOUT_SECONDS, isolation_level=None
         )
         try:
             connection.row_factory = sqlite3.Row
-            connection.execute("BEGIN IMMEDIATE" if lock_for_write else "BEGIN")
+            connection.execute("BEGIN IMMEDIATE" if lock_before_reading else "BEGIN")
             try:
                 yield connection
             except BaseException:
