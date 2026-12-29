@@ -2,6 +2,8 @@
 
 The pipeline builds a TODO REST API (Python, FastAPI, SQLite), then the Doc Sync
 agents scan it and generate its technical profile. Stories: `docs/user-stories.md`.
+Its `## Input` list names what stage 1 works on: stories, Jira keys or Confluence page
+titles. Tool servers are in `.mcp.json`; setup is in `docs/mcp-setup.md`.
 
 ## HITL rule (mandatory)
 
@@ -16,7 +18,7 @@ Work moves through 8 stages. Each ends with the human reviewing the output.
 | 5 | implementation   | `/sdlc-5-implement`    | implementer          | `app/`, `tests/` |
 | 6 | review           | `/sdlc-6-review`       | code-reviewer        | `code-review.md` |
 | 7 | verify           | `/sdlc-7-verify`       | verifier             | `test-report.md`, `docs/generated/` |
-| 8 | pr               | `/sdlc-8-pr`           | pr-author            | `PR_DESCRIPTION.md`, `CHANGELOG.md` |
+| 8 | pr               | `/sdlc-8-pr`           | pr-author            | `PR_DESCRIPTION.md`, `CHANGELOG.md`, GitHub PR |
 
 - Finish a stage by summarising what to review, then STOP and ask the human to type
   `APPROVE <stage>`. Do not start the next stage in the same turn.
@@ -32,8 +34,13 @@ Work moves through 8 stages. Each ends with the human reviewing the output.
 
 - `main` holds the pipeline; feature work happens on `feature/todo-api`.
 - Commit a stage's output after it is approved, including `.sdlc/approvals.json`.
-- No remote. The "PR" is `PR_DESCRIPTION.md` for `feature/todo-api` -> `main`.
+- After `pr` is approved, stage 8 pushes `feature/todo-api` to `origin` and uses the `github`
+  MCP server to open a PR into `main` and review it. The PR body is `PR_DESCRIPTION.md`.
+  Never force-push, approve the PR or merge it.
 
 ## Facts
 
 Never guess. Anything not evidenced by a file in the repository is written as `Not Found`.
+Jira and Confluence content counts once stage 1 has copied it into `requirements.md`.
+Exception: the generated profile page may also use local git information and its
+generation date.

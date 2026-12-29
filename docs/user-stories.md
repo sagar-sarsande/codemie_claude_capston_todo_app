@@ -1,5 +1,20 @@
 # User Stories
 
+## Input
+
+Stage 1 works on the items listed below the examples, one per line. Add yours here.
+
+```
+- Jira: ABC-123                     a Jira issue key
+- Confluence: Page title            a Confluence page title
+- Confluence: SPACEKEY / Page title when the title exists in several spaces
+- Story: US-3                       a story written in this file under "## US-3"
+- Requirement: one sentence         a requirement written on the line itself
+```
+
+- Story: US-1
+- Story: US-2
+
 ## US-1: Manage my TODO list (sample story)
 
 **As** a busy professional
@@ -17,9 +32,6 @@ Acceptance criteria:
 7. Tasks survive a restart of the service.
 
 ## US-2: Automated Documentation Sync
-
-Source: `EliteA Project 51.docx`, adapted from EliteA/Confluence to Claude Code and
-local Markdown.
 
 **As** a developer
 **I want** a technical profile of my application generated from its repository

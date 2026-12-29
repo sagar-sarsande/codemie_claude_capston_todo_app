@@ -11,8 +11,8 @@ automatically.
 | **Starts with** | `docs/user-stories.md` (US-1 TODO API, US-2 Documentation Sync), `templates/Technical-App-Manifest-v1.md` |
 | **Ends with** | `app/`, `tests/`, `docs/generated/`, `test-report.md`, `PR_DESCRIPTION.md`, `CHANGELOG.md` |
 
-"End" means `pr` is approved and committed on `feature/todo-api`. There is no remote, so
-nothing is pushed, and the pipeline does not merge into `main`.
+"End" means `pr` is approved, committed on `feature/todo-api`, pushed to GitHub and opened
+as a reviewed pull request (`docs/mcp-setup.md`). The pipeline does not merge into `main`.
 
 ```mermaid
 flowchart TD
@@ -25,7 +25,7 @@ flowchart TD
     s6["6. review<br/>code-review.md"]
     s7["7. verify<br/>test-report.md, docs/generated/"]
     s8["8. pr<br/>PR_DESCRIPTION.md, CHANGELOG.md"]
-    done(["End: approved PR description on feature/todo-api"])
+    done(["End: reviewed pull request on GitHub"])
 
     start --> s1
     s1 -->|APPROVE requirements| s2
@@ -146,3 +146,61 @@ It is a guardrail, not a sandbox: a shell command can still write other files.
 | Agents | `.claude/agents/` |
 | Skills | `.claude/skills/` |
 | Hooks | `.claude/settings.json`, `.claude/hooks/sdlc.py` |
+
+## TODO API
+
+TODO API is a REST API for keeping a list of tasks, built with Python, FastAPI and SQLite.
+Clients can create, list, read, update and delete tasks, each with a title, description,
+status, priority and due date. It is a single-user service with no login, meant to be used
+only from the machine it runs on.
+
+It needs Python 3.11 or later.
+
+### Set up
+
+The commands below are for Windows PowerShell, run from the repository root:
+
+```
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+If activation is blocked, skip the second line and type `.venv\Scripts\python.exe` in place of
+`python` in this and every later command.
+
+### Run
+
+```
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+The API is then at `http://127.0.0.1:8000`; `GET /tasks` lists the tasks. Interactive API
+documentation is at `http://127.0.0.1:8000/docs` (that page loads its scripts from a public
+CDN). Press Ctrl+C to stop the service.
+
+**Do not change `--host`.** The API has no login, and listening on `127.0.0.1` is what keeps
+other machines out. With another address, such as `0.0.0.0`, they can read and change your
+tasks: the API's `Host` header check does not stop them.
+
+### Database file
+
+The `TODO_DB_PATH` environment variable sets the SQLite database file. If it is unset or
+empty, the service uses `todo.db` in the directory it is started from. The file is created if
+it is missing, but its folder must already exist. To use another file, set the variable before
+starting the service, for example `$env:TODO_DB_PATH = "$HOME\my-tasks.db"`.
+
+### Test
+
+```
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+
+This runs the API tests and fails if they cover less than 85% of `app/`. The tests use
+temporary database files, not yours.
+
+## Jira, Confluence and GitHub
+
+Stage 1 can start from a Jira key or a Confluence page title listed under `## Input` in
+`docs/user-stories.md`. See `docs/mcp-setup.md`.

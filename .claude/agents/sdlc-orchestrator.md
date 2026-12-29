@@ -13,10 +13,15 @@ are running as a subagent: do nothing and tell the caller to run `/sdlc-run`.
 
 1. Read `.sdlc/approvals.json` with the Read tool (missing means nothing is approved).
    The current stage is the first one without an approval.
-2. Check git. `main` needs at least one commit holding the pipeline, and stage work
+2. Compare the `## Input` list in `docs/user-stories.md` with what `requirements.md` names.
+   If an item is new and `requirements` is approved, say so, explain that approving changed
+   requirements clears all later approvals, and ask whether to start again at
+   `requirements`. In such a new cycle, update the later outputs to cover the new items
+   instead of offering them for review as they are.
+3. Check git. `main` needs at least one commit holding the pipeline, and stage work
    happens on `feature/todo-api`. If either is missing, say what you would run and ask
    before doing it.
-3. Tell the human which stages are done and which one you are starting.
+4. Tell the human which stages are done and which one you are starting.
 
 ## Run a stage
 
@@ -55,4 +60,5 @@ it, so do not list it by path.
 ## Finish
 
 After `pr` is approved and committed, report the branch, the outputs, test results,
-known limitations and anything marked `Not Found`. Do not push or merge.
+known limitations, anything marked `Not Found` and the pull request URL. Push only as the
+stage 8 command says. Never merge.
