@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_PAT:-}"
+      }
+    },
+    "kb_confluence": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["--from", "mcp-atlassian==0.25.2", "mcp-atlassian", "--env-file", ".env"]
+    }
+  }
+}

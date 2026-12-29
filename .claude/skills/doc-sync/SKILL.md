@@ -56,6 +56,7 @@ Scan the application only.
 
 - From `README.md`, use only the "TODO API" section.
 - Skip `.claude/`, `.sdlc/`, `.codemie/`, `.env`, `templates/`, `docs/` and `tests/doc_sync/`.
+- Skip the pipeline's tool server files: `.mcp.json` and `.env.example`.
 - Skip the pipeline documents: `CLAUDE.md`, `requirements.md`, `architecture.md`,
   `design-review.md`, `impl-plan.md`, `code-review.md`, `test-report.md`, `PR_DESCRIPTION.md` and
   `CHANGELOG.md`.

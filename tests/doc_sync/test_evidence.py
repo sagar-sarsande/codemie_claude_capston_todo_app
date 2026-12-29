@@ -145,6 +145,8 @@ def test_repository_url_needs_a_real_remote_command(
         ("Frameworks", "`tests/doc_sync/conftest.py:1`", "is outside what Doc Sync scans"),
         ("Frameworks", "`todo.db:1`", "is outside what Doc Sync scans"),
         ("Frameworks", "`.coverage:1`", "is outside what Doc Sync scans"),
+        ("Frameworks", "`.mcp.json:1`", "is outside what Doc Sync scans"),
+        ("Frameworks", "`.env.example:1`", "is outside what Doc Sync scans"),
         ("Main Branch", "`app/main.py:1`", "is not `git branch --list main`"),
         ("Main Branch", "generation date", "is not `git branch --list main`"),
         ("Main Branch", "`git log`", "is not `git branch --list main`"),

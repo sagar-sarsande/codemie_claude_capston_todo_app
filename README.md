@@ -11,8 +11,8 @@ automatically.
 | **Starts with** | `docs/user-stories.md` (US-1 TODO API, US-2 Documentation Sync), `templates/Technical-App-Manifest-v1.md` |
 | **Ends with** | `app/`, `tests/`, `docs/generated/`, `test-report.md`, `PR_DESCRIPTION.md`, `CHANGELOG.md` |
 
-"End" means `pr` is approved and committed on `feature/todo-api`. There is no remote, so
-nothing is pushed, and the pipeline does not merge into `main`.
+"End" means `pr` is approved, committed on `feature/todo-api`, pushed to GitHub and opened
+as a reviewed pull request (`docs/mcp-setup.md`). The pipeline does not merge into `main`.
 
 ```mermaid
 flowchart TD
@@ -25,7 +25,7 @@ flowchart TD
     s6["6. review<br/>code-review.md"]
     s7["7. verify<br/>test-report.md, docs/generated/"]
     s8["8. pr<br/>PR_DESCRIPTION.md, CHANGELOG.md"]
-    done(["End: approved PR description on feature/todo-api"])
+    done(["End: reviewed pull request on GitHub"])
 
     start --> s1
     s1 -->|APPROVE requirements| s2
@@ -199,3 +199,8 @@ python -m pytest
 
 This runs the API tests and fails if they cover less than 85% of `app/`. The tests use
 temporary database files, not yours.
+
+## Jira, Confluence and GitHub
+
+Stage 1 can start from a Jira key or a Confluence page title listed under `## Input` in
+`docs/user-stories.md`. See `docs/mcp-setup.md`.

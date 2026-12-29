@@ -46,6 +46,8 @@ _SKIPPED_TOP_FOLDERS = {
 }
 _SKIPPED_FILES = {
     ".env",
+    ".env.example",
+    ".mcp.json",
     ".coverage",
     "claude.md",
     "requirements.md",
